@@ -1,0 +1,139 @@
+@tailwind base;
+@tailwind components;
+@tailwind utilities;
+
+@layer base {
+  :root {
+    --color-bg: #f8fafc;
+    --color-surface: #ffffff;
+    --color-text: #0f172a;
+    --color-text-secondary: #64748b;
+    --color-border: #e2e8f0;
+    --glass-bg: rgba(255, 255, 255, 0.7);
+    --glass-border: rgba(255, 255, 255, 0.3);
+  }
+
+  .dark {
+    --color-bg: #0f0d1a;
+    --color-surface: #1a1726;
+    --color-text: #f1f5f9;
+    --color-text-secondary: #94a3b8;
+    --color-border: #2d2a3e;
+    --glass-bg: rgba(26, 23, 38, 0.7);
+    --glass-border: rgba(99, 102, 241, 0.15);
+  }
+
+  body {
+    @apply bg-[var(--color-bg)] text-[var(--color-text)] font-sans transition-colors duration-300;
+  }
+
+  * {
+    @apply border-[var(--color-border)];
+  }
+}
+
+@layer components {
+  .glass-card {
+    background: var(--glass-bg);
+    backdrop-filter: blur(12px);
+    -webkit-backdrop-filter: blur(12px);
+    border: 1px solid var(--glass-border);
+    @apply rounded-2xl shadow-lg;
+  }
+
+  .glass-card-hover {
+    @apply glass-card transition-all duration-300;
+  }
+  .glass-card-hover:hover {
+    @apply shadow-xl -translate-y-1;
+    border-color: rgba(99, 102, 241, 0.3);
+  }
+
+  .gradient-text {
+    @apply bg-gradient-to-r from-brand-500 to-purple-500 bg-clip-text text-transparent;
+  }
+
+  .gradient-bg {
+    @apply bg-gradient-to-br from-brand-600 via-brand-500 to-purple-500;
+  }
+
+  .gradient-bg-subtle {
+    @apply bg-gradient-to-br from-brand-50 to-purple-50 dark:from-brand-950/30 dark:to-purple-950/30;
+  }
+
+  .input-base {
+    @apply w-full px-4 py-3 rounded-xl bg-[var(--color-surface)] border border-[var(--color-border)]
+           text-[var(--color-text)] placeholder-[var(--color-text-secondary)]
+           focus:outline-none focus:ring-2 focus:ring-brand-500/50 focus:border-brand-500
+           transition-all duration-200;
+  }
+
+  .btn-primary {
+    @apply gradient-bg text-white font-semibold px-6 py-3 rounded-xl
+           hover:shadow-lg hover:shadow-brand-500/25 active:scale-[0.98]
+           focus:outline-none focus:ring-2 focus:ring-brand-500/50 focus:ring-offset-2
+           dark:focus:ring-offset-[#0f0d1a]
+           transition-all duration-200 disabled:opacity-50 disabled:cursor-not-allowed
+           disabled:hover:shadow-none disabled:active:scale-100;
+  }
+
+  .btn-secondary {
+    @apply px-6 py-3 rounded-xl font-semibold
+           bg-[var(--color-surface)] border border-[var(--color-border)]
+           text-[var(--color-text)] hover:border-brand-400 hover:text-brand-600
+           dark:hover:text-brand-400
+           focus:outline-none focus:ring-2 focus:ring-brand-500/50
+           transition-all duration-200 disabled:opacity-50 disabled:cursor-not-allowed;
+  }
+
+  .btn-danger {
+    @apply px-6 py-3 rounded-xl font-semibold
+           bg-red-500 text-white hover:bg-red-600
+           focus:outline-none focus:ring-2 focus:ring-red-500/50 focus:ring-offset-2
+           dark:focus:ring-offset-[#0f0d1a]
+           transition-all duration-200 disabled:opacity-50 disabled:cursor-not-allowed;
+  }
+
+  .page-container {
+    @apply max-w-7xl mx-auto px-4 sm:px-6 lg:px-8 py-8;
+  }
+
+  .section-title {
+    @apply text-2xl sm:text-3xl font-bold text-[var(--color-text)] mb-2;
+  }
+
+  .section-subtitle {
+    @apply text-[var(--color-text-secondary)] mb-8;
+  }
+
+  .skeleton {
+    @apply animate-pulse bg-gray-200 dark:bg-gray-700 rounded-lg;
+  }
+}
+
+/* Custom scrollbar */
+::-webkit-scrollbar {
+  width: 6px;
+  height: 6px;
+}
+::-webkit-scrollbar-track {
+  @apply bg-transparent;
+}
+::-webkit-scrollbar-thumb {
+  @apply bg-gray-300 dark:bg-gray-600 rounded-full;
+}
+::-webkit-scrollbar-thumb:hover {
+  @apply bg-gray-400 dark:bg-gray-500;
+}
+
+/* Recharts dark mode overrides */
+.dark .recharts-cartesian-grid line {
+  stroke: #2d2a3e;
+}
+.dark .recharts-text {
+  fill: #94a3b8;
+}
+.dark .recharts-tooltip-wrapper .recharts-default-tooltip {
+  background-color: #1a1726 !important;
+  border-color: #2d2a3e !important;
+}

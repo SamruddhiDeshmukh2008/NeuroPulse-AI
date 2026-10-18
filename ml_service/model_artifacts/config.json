@@ -1,0 +1,20 @@
+{
+  "text_model_file": "text_model.pkl",
+  "anomaly_model_file": "anomaly_model.pkl",
+  "text_clean_rules": "lowercase; remove urls; keep a-z; collapse spaces",
+  "behaviour_features": [
+    "sleep_hours",
+    "steps",
+    "screen_time_hours"
+  ],
+  "risk_thresholds": {
+    "low_max": 0.4,
+    "medium_max": 0.7
+  },
+  "fusion_weight_text": 0.6,
+  "fusion_weight_behaviour": 0.4,
+  "alert_consecutive_high_days": 3,
+  "disclaimer": "NeuroPulse Lite is a screening aid, not a medical diagnosis.",
+  "helpline_note": "If you feel unsafe or in crisis, contact a local emergency number or a helpline now.",
+  "sklearn_version": "1.6.1"
+}
