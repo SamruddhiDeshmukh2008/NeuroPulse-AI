@@ -138,7 +138,7 @@ node server/index.js
 
 **Terminal 3 — Vite Frontend:**
 ```bash
-npm run dev
+npm.cmd run dev
 ```
 
 Visit **`http://127.0.0.1:5173/`** in your browser.
