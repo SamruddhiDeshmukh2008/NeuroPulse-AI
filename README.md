@@ -59,11 +59,11 @@
 
 ```mermaid
 graph TD
-    A[React 18 + Vite Frontend] -->|REST / JWT| B[Node.js Express Backend :5000]
+    A[React 18 + Vite Frontend] -->|REST / secure cookie session| B[Node.js Express Backend :5000]
     B -->|Predict Text / Anomaly| C[FastAPI ML Service :8000]
     C -->|Inference| D[text_model.pkl & anomaly_model.pkl]
     B -->|Reasoning & Reframes| E[Groq Cloud API Llama-3.1-8b]
-    B -->|Persistence| F[(JSON Storage / MongoDB)]
+    B -->|Persistence| F[(JSON file storage)]
 ```
 
 ---
@@ -106,10 +106,13 @@ GROQ_API_KEY=your_groq_api_key_here
 Create a `.env` file in the `server/` directory:
 ```env
 PORT=5000
-JWT_SECRET=neuropulse_super_secret_jwt_key_2026
+SESSION_SECRET=replace_with_a_random_secret
 ML_SERVICE_URL=http://127.0.0.1:8000
 GROQ_API_KEY=your_groq_api_key_here
 ```
+
+Use a unique random session secret outside local development. The Groq key is optional; without it, the backend uses its local text-based wellness fallback.
+Authentication uses an HttpOnly cookie-backed server session; the browser does not store a bearer token.
 
 ---
 
@@ -125,7 +128,7 @@ npm install
 cd ..
 
 # Python ML Service
-pip install fastapi uvicorn scikit-learn joblib pydantic scipy pandas numpy
+pip install -r ml_service/requirements.txt
 ```
 
 ---
@@ -149,7 +152,22 @@ node server/index.js
 npm.cmd run dev
 ```
 
-Visit **`http://127.0.0.1:5173/`** in your browser.
+Visit **`http://localhost:5173/`** in your browser.
+
+---
+
+## ☁️ Render Free Preview
+
+The repository includes a Render Blueprint in `render.yaml` for the static frontend, Express API, and FastAPI model service.
+
+1. Push the repository to GitHub.
+2. In Render, choose **New → Blueprint**, select this repository, and apply `render.yaml`.
+3. Enter an administrator email and a unique password of at least 12 characters when prompted. Render generates `SESSION_SECRET`; do not commit secrets.
+4. Wait for all three services to finish deploying. Check `/health` on both the API and ML service. Add `GROQ_API_KEY` to the API service in Render if you want Groq-powered responses.
+
+This is a **preview**, not durable production hosting. The free API and ML services can sleep and have cold starts. The API stores data in a JSON file on Render's ephemeral filesystem, and sessions are held in memory, so accounts, journal analyses, logs, task progress, and sign-ins can be lost when the service restarts, spins down, or redeploys. Use persistent storage and a persistent session store before relying on it for real users or sensitive records.
+
+The seeded demo accounts are for local development only. Render creates the admin account from the prompted `ADMIN_EMAIL` and `ADMIN_PASSWORD` values.
 
 ---
 
@@ -157,8 +175,8 @@ Visit **`http://127.0.0.1:5173/`** in your browser.
 
 | Role | Email | Password |
 |---|---|---|
-| **Standard User** | `demo@neuropulse.com` | `Demo@1234` |
-| **Administrator** | `admin@neuropulse.com` | `Admin@1234` |
+| **Standard User** | `demo@neuropulse.com` | `Demo@1234` (local development only) |
+| **Administrator** | `admin@neuropulse.com` | `Admin@1234` (local development only) |
 
 ---
 
@@ -184,7 +202,7 @@ NeuroPulse-AI/
 ├── server/                   # Express Backend
 │   ├── index.js              # REST API & route handlers
 │   ├── groq.js               # Groq LLM cognitive analysis & chat
-│   ├── db.js                 # Local persistent storage layer
+│   ├── db.js                 # JSON file storage layer
 │   └── package.json          # Backend dependencies
 │
 └── src/                      # React Frontend Source

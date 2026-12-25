@@ -5,64 +5,62 @@ const AuthContext = createContext(null);
 
 export function AuthProvider({ children }) {
   const [user, setUser] = useState(null);
-  const [token, setToken] = useState(null);
   const [loading, setLoading] = useState(true);
 
-  // Restore session on mount
-  useEffect(() => {
+  const restoreSession = useCallback(async () => {
     try {
-      const savedToken = localStorage.getItem('neuropulse_token');
-      const savedUser = localStorage.getItem('neuropulse_user');
-      if (savedToken && savedUser) {
-        setToken(savedToken);
-        setUser(JSON.parse(savedUser));
+      const response = await api.getCurrentUser();
+      setUser(response.data.user);
+    } catch (error) {
+      if (error.response?.status !== 401) {
+        console.error('Could not restore session:', error);
       }
-    } catch (err) {
-      console.warn('Failed to restore session:', err);
+      setUser(null);
     } finally {
       setLoading(false);
     }
   }, []);
 
-  const saveSession = useCallback((tokenValue, userValue) => {
-    try {
-      localStorage.setItem('neuropulse_token', tokenValue);
-      localStorage.setItem('neuropulse_user', JSON.stringify(userValue));
-    } catch (err) {
-      console.warn('Failed to save session:', err);
-    }
-    setToken(tokenValue);
-    setUser(userValue);
-  }, []);
-
-  const register = useCallback(async ({ name, email, password, category }) => {
-    const res = await api.register({ name, email, password, category });
-    saveSession(res.data.token, res.data.user);
-    return res.data;
-  }, [saveSession]);
-
-  const login = useCallback(async ({ email, password }) => {
-    const res = await api.login({ email, password });
-    saveSession(res.data.token, res.data.user);
-    return res.data;
-  }, [saveSession]);
-
-  const logout = useCallback(() => {
+  useEffect(() => {
+    const handleSessionExpired = () => setUser(null);
+    window.addEventListener('neuropulse:session-expired', handleSessionExpired);
     try {
       localStorage.removeItem('neuropulse_token');
-      localStorage.removeItem('neuropulse_user');
-    } catch (err) {
-      console.warn('Failed to clear session:', err);
+      if (import.meta.env.VITE_USE_MOCK !== 'true') {
+        localStorage.removeItem('neuropulse_user');
+      }
+    } catch (error) {
+      console.warn('Could not remove old client auth data:', error);
     }
-    setToken(null);
+    restoreSession();
+    return () => window.removeEventListener('neuropulse:session-expired', handleSessionExpired);
+  }, [restoreSession]);
+
+  const register = useCallback(async ({ name, email, password, category }) => {
+    const response = await api.register({ name, email, password, category });
+    setUser(response.data.user);
+    return response.data;
+  }, []);
+
+  const login = useCallback(async ({ email, password }) => {
+    const response = await api.login({ email, password });
+    setUser(response.data.user);
+    return response.data;
+  }, []);
+
+  const logout = useCallback(async () => {
     setUser(null);
+    try {
+      await api.logout();
+    } catch (error) {
+      console.warn('Could not end the server session:', error);
+    }
   }, []);
 
   const value = {
     user,
-    token,
     loading,
-    isAuthenticated: !!token,
+    isAuthenticated: !!user,
     isAdmin: user?.role === 'admin',
     register,
     login,

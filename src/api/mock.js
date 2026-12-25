@@ -395,9 +395,9 @@ const mock = {
     };
     mockUsers.push({ ...user, password });
     writeStored('neuropulse_mock_users', mockUsers);
+    writeStored('neuropulse_user', user);
     return {
       data: {
-        token: 'mock-jwt-token-' + user.id,
         user,
       },
     };
@@ -409,9 +409,34 @@ const mock = {
     if (!user) {
       throw { response: { status: 401, data: { message: 'Invalid email or password.' } } };
     }
+    const publicUser = {
+      id: user.id,
+      name: user.name,
+      email: user.email,
+      role: user.role,
+      category: user.category || 'Other',
+      wakeTime: user.wakeTime || '07:00',
+      sleepTime: user.sleepTime || '22:30',
+      personalGoal: user.personalGoal || ''
+    };
+    writeStored('neuropulse_user', publicUser);
     return {
       data: {
-        token: 'mock-jwt-token-' + user.id,
+        user: publicUser,
+      },
+    };
+  },
+
+  async getCurrentUser() {
+    await delay();
+    const savedUser = readStored('neuropulse_user', null);
+    const user = mockUsers.find((item) => item.id === savedUser?.id);
+    if (!user) {
+      throw { response: { status: 401, data: { message: 'Please log in to continue.' } } };
+    }
+
+    return {
+      data: {
         user: {
           id: user.id,
           name: user.name,
@@ -421,9 +446,19 @@ const mock = {
           wakeTime: user.wakeTime || '07:00',
           sleepTime: user.sleepTime || '22:30',
           personalGoal: user.personalGoal || ''
-        },
-      },
+        }
+      }
     };
+  },
+
+  async logout() {
+    await delay();
+    try {
+      localStorage.removeItem('neuropulse_user');
+    } catch (error) {
+      console.warn('Could not clear mock session:', error);
+    }
+    return { data: { loggedOut: true } };
   },
 
   // TEXT ANALYSIS

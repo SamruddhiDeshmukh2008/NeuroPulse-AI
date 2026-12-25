@@ -1,18 +1,39 @@
 import express from 'express';
 import cors from 'cors';
 import dotenv from 'dotenv';
-import jwt from 'jsonwebtoken';
+import session from 'express-session';
 import bcrypt from 'bcryptjs';
 import axios from 'axios';
+import { randomUUID } from 'node:crypto';
 import { db } from './db.js';
 import { callGroqChat, analyzeCognitiveDistortions, generateWellnessCorrelation } from './groq.js';
 
 dotenv.config();
 
 const app = express();
-const PORT = process.env.PORT || 5000;
-const JWT_SECRET = process.env.JWT_SECRET || 'neuropulse_super_secret_jwt_key_2026';
-const ML_SERVICE_URL = process.env.ML_SERVICE_URL || 'http://127.0.0.1:8000';
+const PORT = Number(process.env.PORT) || 5000;
+const SESSION_SECRET = process.env.SESSION_SECRET || (
+  process.env.NODE_ENV === 'production' ? '' : 'local-neuropulse-session-secret-only'
+);
+if (!SESSION_SECRET) {
+  throw new Error('SESSION_SECRET must be set in production.');
+}
+const SESSION_COOKIE_NAME = 'neuropulse.sid';
+const IS_PRODUCTION = process.env.NODE_ENV === 'production';
+const COOKIE_SAME_SITE = IS_PRODUCTION ? 'none' : 'lax';
+const configuredOrigins = (process.env.FRONTEND_URL || '')
+  .split(',')
+  .map((origin) => origin.trim())
+  .filter(Boolean);
+const allowedOrigins = [
+  ...configuredOrigins,
+  ...(!IS_PRODUCTION ? ['http://localhost:5173', 'http://127.0.0.1:5173'] : [])
+];
+
+const configuredMlServiceUrl = process.env.ML_SERVICE_URL;
+const ML_SERVICE_URL = configuredMlServiceUrl
+  ? (/^https?:\/\//i.test(configuredMlServiceUrl) ? configuredMlServiceUrl : `http://${configuredMlServiceUrl}`)
+  : 'http://127.0.0.1:8000';
 const USER_CATEGORIES = [
   'Student',
   'Working Professional',
@@ -193,8 +214,30 @@ function getFallbackTextPrediction(text) {
   };
 }
 
-app.use(cors());
+app.set('trust proxy', 1);
+app.use(cors({ origin: allowedOrigins, credentials: true }));
 app.use(express.json());
+app.use(session({
+  name: SESSION_COOKIE_NAME,
+  secret: SESSION_SECRET,
+  resave: false,
+  saveUninitialized: false,
+  rolling: true,
+  cookie: {
+    httpOnly: true,
+    secure: IS_PRODUCTION,
+    sameSite: COOKIE_SAME_SITE,
+    maxAge: 7 * 24 * 60 * 60 * 1000
+  }
+}));
+app.use((req, res, next) => {
+  const isStateChanging = ['POST', 'PUT', 'PATCH', 'DELETE'].includes(req.method);
+  const origin = req.get('origin');
+  if (isStateChanging && origin && !allowedOrigins.includes(origin)) {
+    return res.status(403).json({ message: 'Request origin is not allowed.' });
+  }
+  next();
+});
 
 // Request logger
 app.use((req, res, next) => {
@@ -202,31 +245,49 @@ app.use((req, res, next) => {
   next();
 });
 
-// Helper: generate JWT
-const generateToken = (user) => {
-  return jwt.sign(
-    { id: user.id, name: user.name, email: user.email, role: user.role },
-    JWT_SECRET,
-    { expiresIn: '7d' }
-  );
-};
+const getPublicUser = (user) => ({
+  id: user.id,
+  name: user.name,
+  email: user.email,
+  role: user.role,
+  category: user.category || 'Other',
+  wakeTime: user.wakeTime || '07:00',
+  sleepTime: user.sleepTime || '22:30',
+  personalGoal: user.personalGoal || ''
+});
 
-// Middleware: Authenticate JWT
-const authenticateToken = (req, res, next) => {
-  const authHeader = req.headers['authorization'];
-  const token = authHeader && authHeader.split(' ')[1];
+const establishSession = (req, userId) => new Promise((resolve, reject) => {
+  req.session.regenerate((regenerateError) => {
+    if (regenerateError) {
+      reject(regenerateError);
+      return;
+    }
 
-  if (!token) {
-    return res.status(401).json({ message: 'Access denied. No token provided.' });
+    req.session.userId = userId;
+    req.session.save((saveError) => {
+      if (saveError) {
+        reject(saveError);
+        return;
+      }
+      resolve();
+    });
+  });
+});
+
+const authenticateSession = (req, res, next) => {
+  const userId = req.session?.userId;
+  if (!userId) {
+    return res.status(401).json({ message: 'Please log in to continue.' });
   }
 
-  jwt.verify(token, JWT_SECRET, (err, user) => {
-    if (err) {
-      return res.status(401).json({ message: 'Invalid or expired token.' });
-    }
-    req.user = user;
-    next();
-  });
+  const user = (db.read().users || []).find((item) => item.id === userId);
+  if (!user) {
+    req.session.destroy(() => {});
+    return res.status(401).json({ message: 'Your session is no longer valid. Please log in again.' });
+  }
+
+  req.user = { id: user.id, role: user.role };
+  next();
 };
 
 // Middleware: Admin check
@@ -272,19 +333,9 @@ app.post('/api/auth/register', async (req, res) => {
     data.users.push(newUser);
     db.write(data);
 
-    const token = generateToken(newUser);
+    await establishSession(req, newUser.id);
     return res.status(201).json({
-      token,
-      user: {
-        id: newUser.id,
-        name: newUser.name,
-        email: newUser.email,
-        role: newUser.role,
-        category: newUser.category,
-        wakeTime: newUser.wakeTime,
-        sleepTime: newUser.sleepTime,
-        personalGoal: newUser.personalGoal
-      }
+      user: getPublicUser(newUser)
     });
   } catch (err) {
     console.error('Register error:', err);
@@ -318,30 +369,51 @@ app.post('/api/auth/login', async (req, res) => {
       return res.status(401).json({ message: 'Invalid email or password.' });
     }
 
-    const token = generateToken(user);
-    return res.json({
-      token,
-      user: {
-        id: user.id,
-        name: user.name,
-        email: user.email,
-        role: user.role,
-        category: user.category || 'Other',
-        wakeTime: user.wakeTime || '07:00',
-        sleepTime: user.sleepTime || '22:30',
-        personalGoal: user.personalGoal || ''
-      }
-    });
+    await establishSession(req, user.id);
+    return res.json({ user: getPublicUser(user) });
   } catch (err) {
     console.error('Login error:', err);
     res.status(500).json({ message: 'Server error during login.' });
   }
 });
 
+app.get('/api/auth/me', authenticateSession, (req, res) => {
+  const user = (db.read().users || []).find((item) => item.id === req.user.id);
+  if (!user) {
+    return res.status(404).json({ message: 'User account not found.' });
+  }
+  return res.json({ user: getPublicUser(user) });
+});
+
+app.post('/api/auth/logout', (req, res) => {
+  if (!req.session) {
+    res.clearCookie(SESSION_COOKIE_NAME, {
+      path: '/',
+      secure: IS_PRODUCTION,
+      sameSite: COOKIE_SAME_SITE
+    });
+    return res.status(204).end();
+  }
+
+  req.session.destroy((error) => {
+    if (error) {
+      console.error('Logout error:', error);
+      return res.status(500).json({ message: 'Could not end the session.' });
+    }
+
+    res.clearCookie(SESSION_COOKIE_NAME, {
+      path: '/',
+      secure: IS_PRODUCTION,
+      sameSite: COOKIE_SAME_SITE
+    });
+    return res.status(204).end();
+  });
+});
+
 // -------------------------------------------------------------
 // TEXT ANALYSIS (Calls FastAPI ML Service)
 // -------------------------------------------------------------
-app.post('/api/analyze', authenticateToken, async (req, res) => {
+app.post('/api/analyze', authenticateSession, async (req, res) => {
   try {
     const { text } = req.body;
     if (!text || text.trim().length < 10) {
@@ -413,7 +485,7 @@ app.post('/api/analyze', authenticateToken, async (req, res) => {
 // -------------------------------------------------------------
 // GROQ AI COPILOT & INTELLIGENCE ENDPOINTS
 // -------------------------------------------------------------
-app.get('/api/analysis/latest', authenticateToken, (req, res) => {
+app.get('/api/analysis/latest', authenticateSession, (req, res) => {
   try {
     const data = db.read();
     const analysis = (data.analyses || [])
@@ -426,7 +498,7 @@ app.get('/api/analysis/latest', authenticateToken, (req, res) => {
   }
 });
 
-app.get('/api/wellness/profile', authenticateToken, (req, res) => {
+app.get('/api/wellness/profile', authenticateSession, (req, res) => {
   try {
     const data = db.read();
     const user = (data.users || []).find((item) => item.id === req.user.id);
@@ -444,7 +516,7 @@ app.get('/api/wellness/profile', authenticateToken, (req, res) => {
   }
 });
 
-app.put('/api/wellness/profile', authenticateToken, (req, res) => {
+app.put('/api/wellness/profile', authenticateSession, (req, res) => {
   try {
     const { category, wakeTime, sleepTime, personalGoal } = req.body;
     const validTime = (time) => typeof time === 'string' && /^([01]\d|2[0-3]):[0-5]\d$/.test(time);
@@ -466,7 +538,7 @@ app.put('/api/wellness/profile', authenticateToken, (req, res) => {
   }
 });
 
-app.get('/api/wellness/tasks', authenticateToken, (req, res) => {
+app.get('/api/wellness/tasks', authenticateSession, (req, res) => {
   try {
     const data = db.read();
     const user = (data.users || []).find((item) => item.id === req.user.id);
@@ -494,7 +566,7 @@ app.get('/api/wellness/tasks', authenticateToken, (req, res) => {
   }
 });
 
-app.post('/api/wellness/tasks/:taskId/complete', authenticateToken, (req, res) => {
+app.post('/api/wellness/tasks/:taskId/complete', authenticateSession, (req, res) => {
   try {
     const data = db.read();
     const user = (data.users || []).find((item) => item.id === req.user.id);
@@ -524,7 +596,7 @@ app.post('/api/wellness/tasks/:taskId/complete', authenticateToken, (req, res) =
   }
 });
 
-app.get('/api/wellness/weekly-report', authenticateToken, (req, res) => {
+app.get('/api/wellness/weekly-report', authenticateSession, (req, res) => {
   try {
     const data = db.read();
     const today = new Date();
@@ -614,7 +686,7 @@ app.get('/api/wellness/weekly-report', authenticateToken, (req, res) => {
   }
 });
 
-app.post('/api/ai/chat', authenticateToken, async (req, res) => {
+app.post('/api/ai/chat', authenticateSession, async (req, res) => {
   try {
     const { messages } = req.body;
     if (!messages || !Array.isArray(messages) || messages.length === 0) {
@@ -650,7 +722,7 @@ Your guiding principles:
   }
 });
 
-app.get('/api/ai/wellness-insights', authenticateToken, async (req, res) => {
+app.get('/api/ai/wellness-insights', authenticateSession, async (req, res) => {
   try {
     const data = db.read();
     const userLogs = (data.logs || [])
@@ -677,7 +749,7 @@ app.get('/api/ai/daily-prompts', (req, res) => {
 // -------------------------------------------------------------
 // DAILY LOGS (GET & POST with Anomaly Detection)
 // -------------------------------------------------------------
-app.get('/api/logs', authenticateToken, (req, res) => {
+app.get('/api/logs', authenticateSession, (req, res) => {
   try {
     const days = parseInt(req.query.days) || 14;
     const data = db.read();
@@ -693,7 +765,7 @@ app.get('/api/logs', authenticateToken, (req, res) => {
   }
 });
 
-app.post('/api/logs', authenticateToken, async (req, res) => {
+app.post('/api/logs', authenticateSession, async (req, res) => {
   try {
     const { date, sleep_hours, steps, screen_time_hours } = req.body;
 
@@ -765,7 +837,7 @@ app.post('/api/logs', authenticateToken, async (req, res) => {
 // -------------------------------------------------------------
 // ALERTS
 // -------------------------------------------------------------
-app.get('/api/alerts', authenticateToken, (req, res) => {
+app.get('/api/alerts', authenticateSession, (req, res) => {
   try {
     const data = db.read();
     const userAlerts = (data.alerts || [])
@@ -782,7 +854,7 @@ app.get('/api/alerts', authenticateToken, (req, res) => {
 // -------------------------------------------------------------
 // PRIVACY
 // -------------------------------------------------------------
-app.get('/api/privacy/export', authenticateToken, (req, res) => {
+app.get('/api/privacy/export', authenticateSession, (req, res) => {
   try {
     const data = db.read();
     const user = data.users.find((u) => u.id === req.user.id);
@@ -811,7 +883,7 @@ app.get('/api/privacy/export', authenticateToken, (req, res) => {
   }
 });
 
-app.delete('/api/privacy/data', authenticateToken, (req, res) => {
+app.delete('/api/privacy/data', authenticateSession, (req, res) => {
   try {
     const data = db.read();
     data.logs = (data.logs || []).filter((l) => l.userId !== req.user.id);
@@ -830,7 +902,7 @@ app.delete('/api/privacy/data', authenticateToken, (req, res) => {
 // -------------------------------------------------------------
 // ADMIN STATS
 // -------------------------------------------------------------
-app.get('/api/admin/stats', authenticateToken, requireAdmin, async (req, res) => {
+app.get('/api/admin/stats', authenticateSession, requireAdmin, async (req, res) => {
   try {
     const data = db.read();
     const totalUsers = (data.users || []).length;
@@ -888,7 +960,42 @@ app.get('/health', (req, res) => {
   res.json({ status: 'ok', service: 'neuropulse-backend-api' });
 });
 
+async function provisionProductionAdmin() {
+  if (process.env.NODE_ENV !== 'production') {
+    return;
+  }
+
+  const email = process.env.ADMIN_EMAIL?.trim();
+  const password = process.env.ADMIN_PASSWORD;
+  if (!email || !password || password.length < 12) {
+    throw new Error('Production requires ADMIN_EMAIL and an ADMIN_PASSWORD of at least 12 characters.');
+  }
+
+  const data = db.read();
+  let admin = data.users.find((user) => user.email.toLowerCase() === email.toLowerCase());
+  if (!admin) {
+    admin = {
+      id: randomUUID(),
+      name: 'Administrator',
+      email,
+      role: 'admin',
+      category: 'Other',
+      wakeTime: '07:00',
+      sleepTime: '22:30',
+      personalGoal: '',
+      createdAt: new Date().toISOString()
+    };
+    data.users.push(admin);
+  }
+
+  admin.role = 'admin';
+  admin.passwordHash = await bcrypt.hash(password, 10);
+  delete admin.plainPassword;
+  db.write(data);
+}
+
+await provisionProductionAdmin();
 app.listen(PORT, () => {
-  console.log(`NeuroPulse Express Backend running on http://localhost:${PORT}`);
+  console.log(`NeuroPulse Express Backend listening on port ${PORT}`);
   console.log(`Connected to ML Service at ${ML_SERVICE_URL}`);
 });

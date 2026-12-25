@@ -8,7 +8,7 @@ const DATA_FILE = path.join(__dirname, 'data.json');
 
 // Default initial data
 const initialData = {
-  users: [
+  users: process.env.NODE_ENV === 'production' ? [] : [
     {
       id: '1',
       name: 'Demo User',

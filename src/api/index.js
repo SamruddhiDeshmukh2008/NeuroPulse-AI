@@ -15,6 +15,12 @@ const api = {
   login: (data) =>
     useMock ? mock.login(data) : client.post('/api/auth/login', data),
 
+  getCurrentUser: () =>
+    useMock ? mock.getCurrentUser() : client.get('/api/auth/me'),
+
+  logout: () =>
+    useMock ? mock.logout() : client.post('/api/auth/logout'),
+
   // Analysis
   analyze: (data) =>
     useMock ? mock.analyze(data) : client.post('/api/analyze', data),
