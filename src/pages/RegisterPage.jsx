@@ -9,11 +9,21 @@ import { Card } from '../components/Card';
 import { validateName, validateEmail, validatePassword, getPasswordStrength } from '../utils/validators';
 import { getApiErrorMessage } from '../utils/formatters';
 
+const userCategories = [
+  'Student',
+  'Working Professional',
+  'Entrepreneur',
+  'Homemaker',
+  'Currently Not Working',
+  'Retired',
+  'Other'
+];
+
 export default function RegisterPage() {
   const { register } = useAuth();
   const navigate = useNavigate();
 
-  const [form, setForm] = useState({ name: '', email: '', password: '', confirmPassword: '' });
+  const [form, setForm] = useState({ name: '', email: '', password: '', confirmPassword: '', category: '' });
   const [errors, setErrors] = useState({});
   const [loading, setLoading] = useState(false);
 
@@ -33,6 +43,7 @@ export default function RegisterPage() {
     errs.name = validateName(form.name);
     errs.email = validateEmail(form.email);
     errs.password = validatePassword(form.password);
+    errs.category = form.category ? '' : 'Please select your category.';
     if (form.password && form.confirmPassword && form.password !== form.confirmPassword) {
       errs.confirmPassword = 'Passwords do not match.';
     } else if (!form.confirmPassword) {
@@ -47,7 +58,7 @@ export default function RegisterPage() {
     if (!validate()) return;
     setLoading(true);
     try {
-      await register({ name: form.name, email: form.email, password: form.password });
+      await register({ name: form.name, email: form.email, password: form.password, category: form.category });
       toast.success('Account created! Welcome to NeuroPulse.');
       navigate('/dashboard');
     } catch (err) {
@@ -93,6 +104,25 @@ export default function RegisterPage() {
             error={errors.email}
             autoComplete="email"
           />
+
+          <div className="space-y-1.5">
+            <label htmlFor="register-category" className="block text-sm font-medium text-[var(--color-text)]">
+              Your category
+            </label>
+            <select
+              id="register-category"
+              name="category"
+              value={form.category}
+              onChange={handleChange}
+              className={`input-base ${errors.category ? 'border-red-400 focus:ring-red-500/50 focus:border-red-500' : ''}`}
+              aria-invalid={!!errors.category}
+              aria-describedby={errors.category ? 'register-category-error' : undefined}
+            >
+              <option value="">Select the option that fits you best</option>
+              {userCategories.map((category) => <option key={category} value={category}>{category}</option>)}
+            </select>
+            {errors.category && <p id="register-category-error" className="text-sm text-red-500" role="alert">{errors.category}</p>}
+          </div>
 
           <div className="space-y-2">
             <Input

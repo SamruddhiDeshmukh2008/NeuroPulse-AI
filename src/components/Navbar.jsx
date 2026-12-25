@@ -17,6 +17,7 @@ import {
   LogIn,
   UserPlus,
   Wind,
+  Sparkles,
 } from 'lucide-react';
 import { useAuth } from '../context/AuthContext';
 import { useTheme } from '../context/ThemeContext';
@@ -27,6 +28,7 @@ const navLinks = [
   { to: '/calm', label: 'Calm Zone', icon: Wind },
   { to: '/log', label: 'Daily Log', icon: Calendar },
   { to: '/trends', label: 'Trends', icon: TrendingUp },
+  { to: '/growth', label: 'Growth', icon: Sparkles },
   { to: '/alerts', label: 'Alerts', icon: Bell },
   { to: '/settings', label: 'Settings', icon: Settings },
 ];

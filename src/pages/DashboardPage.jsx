@@ -24,6 +24,7 @@ const quickLinks = [
   { to: '/calm', label: 'The Calm Zone', icon: Wind, color: 'from-cyan-500 to-blue-500' },
   { to: '/log', label: 'Log Today', icon: Calendar, color: 'from-emerald-500 to-teal-500' },
   { to: '/trends', label: 'View Trends', icon: TrendingUp, color: 'from-amber-500 to-orange-500' },
+  { to: '/growth', label: 'Tasks & Plan', icon: Sparkles, color: 'from-fuchsia-500 to-pink-500' },
   { to: '/alerts', label: 'Alerts', icon: Bell, color: 'from-rose-500 to-pink-500' },
 ];
 
@@ -31,14 +32,23 @@ export default function DashboardPage() {
   const { user } = useAuth();
   const [logs, setLogs] = useState([]);
   const [alerts, setAlerts] = useState([]);
+  const [latestAnalysis, setLatestAnalysis] = useState(null);
+  const [taskSummary, setTaskSummary] = useState(null);
   const [loading, setLoading] = useState(true);
 
   useEffect(() => {
     const fetchData = async () => {
       try {
-        const [logsRes, alertsRes] = await Promise.all([api.getLogs(), api.getAlerts()]);
+        const [logsRes, alertsRes, analysisRes, tasksRes] = await Promise.all([
+          api.getLogs(),
+          api.getAlerts(),
+          api.getLatestAnalysis(),
+          api.getDailyTasks()
+        ]);
         setLogs(logsRes.data);
         setAlerts(alertsRes.data);
+        setLatestAnalysis(analysisRes.data.analysis);
+        setTaskSummary(tasksRes.data);
       } catch (err) {
         console.error('Dashboard fetch error:', getApiErrorMessage(err));
       } finally {
@@ -84,7 +94,7 @@ export default function DashboardPage() {
       </div>
 
       {/* Summary Cards */}
-      <div className="grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-3 gap-6 mb-10">
+      <div className="grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-4 gap-6 mb-10">
         {/* Latest Risk */}
         <Card hover>
           <div className="flex items-start justify-between mb-4">
@@ -94,12 +104,38 @@ export default function DashboardPage() {
             </div>
             <FileText size={20} className="text-brand-500" />
           </div>
-          <RiskBadge level="Low" />
+          {latestAnalysis ? (
+            <>
+              <RiskBadge level={latestAnalysis.risk_level} />
+              <p className="text-xs text-[var(--color-text-secondary)] mt-2">
+                {latestAnalysis.label} · {latestAnalysis.date}
+              </p>
+            </>
+          ) : (
+            <p className="text-sm text-[var(--color-text-secondary)]">No screening completed yet.</p>
+          )}
           <Link
             to="/analyze"
             className="mt-4 text-sm text-brand-500 hover:text-brand-600 font-medium flex items-center gap-1 transition-colors"
           >
             Run new analysis <ArrowRight size={14} />
+          </Link>
+        </Card>
+
+        <Card hover>
+          <div className="flex items-start justify-between mb-4">
+            <div>
+              <p className="text-sm font-medium text-[var(--color-text-secondary)]">Daily Rewards</p>
+              <p className="text-xs text-[var(--color-text-secondary)] mt-1">Points earned today</p>
+            </div>
+            <Sparkles size={20} className="text-amber-500" />
+          </div>
+          <p className="text-3xl font-bold text-[var(--color-text)]">{taskSummary?.pointsToday ?? 0}</p>
+          <p className="text-xs text-[var(--color-text-secondary)] mt-1">
+            {taskSummary?.streakDays ?? 0} day consistency streak
+          </p>
+          <Link to="/growth" className="mt-4 text-sm text-brand-500 hover:text-brand-600 font-medium flex items-center gap-1">
+            View your plan <ArrowRight size={14} />
           </Link>
         </Card>
 
@@ -113,11 +149,11 @@ export default function DashboardPage() {
             <Moon size={20} className="text-indigo-500" />
           </div>
           <p className="text-3xl font-bold text-[var(--color-text)]">
-            {avgSleep} <span className="text-base font-normal text-[var(--color-text-secondary)]">hrs</span>
+            {recentLogs.length ? avgSleep : '—'} <span className="text-base font-normal text-[var(--color-text-secondary)]">{recentLogs.length ? 'hrs' : 'no logs yet'}</span>
           </p>
           <div className="flex items-center gap-3 mt-3 text-xs text-[var(--color-text-secondary)]">
-            <span className="flex items-center gap-1"><Footprints size={12} /> {averageOf(recentLogs, 'steps')} steps avg</span>
-            <span className="flex items-center gap-1"><Smartphone size={12} /> {averageOf(recentLogs, 'screen_time_hours')}h screen</span>
+            <span className="flex items-center gap-1"><Footprints size={12} /> {recentLogs.length ? `${averageOf(recentLogs, 'steps')} steps avg` : 'Steps —'}</span>
+            <span className="flex items-center gap-1"><Smartphone size={12} /> {recentLogs.length ? `${averageOf(recentLogs, 'screen_time_hours')}h screen` : 'Screen —'}</span>
           </div>
         </Card>
 

@@ -29,18 +29,26 @@
 - **Interactive Box Breathing Visualizer**: 4-4-4-4 cyclic regulation technique (Inhale 4s ➔ Hold 4s ➔ Exhale 4s ➔ Hold 4s) with expanding ambient glow and breath cycle counters.
 - **5-4-3-2-1 Sensory Grounding Checklist**: Step-by-step interactive somatic tool to break dissociative or panic spirals.
 - **Cognitive Reframe Generator**: Shuffle-ready daily affirmations.
+- **Ambient Audio & Guided Meditation**: Locally synthesized piano-like tones, rainfall, and birdsong, with relaxation, mindfulness, and stress-relief sessions.
+- **Mindfulness Games**: A memory-matching game and a solvable sliding-tile puzzle.
 
-### 4. 🤖 PulseBot AI Companion
+### 4. 🌱 Daily Growth, Rewards & Planner
+- **Daily Tasks**: Category-aware activities rotate by date and award points once per task per day.
+- **Consistency & Leaderboard**: Persisted points, consecutive-day streaks, weekly rankings, and a seven-day completion chart.
+- **Weekly Progress Report**: Summarizes the user’s actual logs and completed tasks, compares available wellness averages, and suggests next steps.
+- **Personalized Routine**: Registration collects a user category; users can set waking/bedtime hours and a personal goal to shape their daily plan.
+
+### 5. 🤖 PulseBot AI Companion
 - **Persistent Floating Copilot**: Readily accessible across all pages for conversational emotional check-ins.
 - **CBT-Informed Reflexivity**: Validates user experiences without judgment and provides calming prompts.
 - **Safety Protocol**: Immediately surfaces verified crisis helplines (AASRA, Vandrevala Foundation) if acute distress is detected.
 
-### 5. 📉 Behavioral Anomaly Detection & Trends
+### 6. 📉 Behavioral Anomaly Detection & Trends
 - **IsolationForest Model**: Analyzes daily sleep hours, steps, and screen time against individual baselines to flag unusual behavioral anomalies.
 - **14-Day Recharts Analytics**: Interactive multi-metric visualization of sleep, physical activity, and screen exposure.
 - **AI Habit Intelligence**: Groq detects lifestyle correlations (e.g., how late-night screen spikes impact daytime mood).
 
-### 6. 🔒 Privacy-First & Role Architecture
+### 7. 🔒 Privacy-First & Role Architecture
 - **Complete Data Sovereignty**: One-click JSON data export and permanent data wipe options.
 - **Role-Protected Admin Portal**: Real-time aggregate screening statistics, distribution charts, and ML pipeline metrics.
 - **Dark/Light Mode**: Smooth theme toggling with remembered user preference.
@@ -138,7 +146,7 @@ node server/index.js
 
 **Terminal 3 — Vite Frontend:**
 ```bash
-npm run dev
+npm.cmd run dev
 ```
 
 Visit **`http://127.0.0.1:5173/`** in your browser.

@@ -12,6 +12,7 @@ import AlertsPage from '../pages/AlertsPage';
 import SettingsPage from '../pages/SettingsPage';
 import AdminPage from '../pages/AdminPage';
 import CalmZonePage from '../pages/CalmZonePage';
+import GrowthPage from '../pages/GrowthPage';
 import NotFoundPage from '../pages/NotFoundPage';
 
 export default function AppRoutes() {
@@ -60,6 +61,14 @@ export default function AppRoutes() {
         element={
           <ProtectedRoute>
             <TrendsPage />
+          </ProtectedRoute>
+        }
+      />
+      <Route
+        path="/growth"
+        element={
+          <ProtectedRoute>
+            <GrowthPage />
           </ProtectedRoute>
         }
       />

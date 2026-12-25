@@ -101,14 +101,7 @@ export async function generateWellnessCorrelation(logs) {
   const apiKey = process.env.GROQ_API_KEY || '';
 
   if (!apiKey || !logs || logs.length === 0) {
-    return {
-      insights: [
-        "Consistent sleep between 7-8 hours is strongly tied to optimal daytime mood stability.",
-        "Daily walking breaks of 6,000+ steps reduce physical signs of anxiety and mental fatigue.",
-        "Limiting late-evening screen time below 4 hours promotes restorative REM sleep cycles."
-      ],
-      ai_summary: "Your daily logs provide a strong baseline for habit consistency. Maintaining steady rest cycles is your greatest lever for mental resilience."
-    };
+    return getWellnessFallback(logs || []);
   }
 
   const prompt = `Analyze this user's recent 14-day wellness metrics (sleep hours, step counts, and screen time):
@@ -137,13 +130,36 @@ Provide a strict valid JSON response:
     console.warn('Groq wellness insights fallback:', e.message);
   }
 
+  return getWellnessFallback(logs);
+}
+
+function getWellnessFallback(logs) {
+  if (!logs.length) {
+    return {
+      insights: ['Add a wellness log to start seeing patterns from your own data.'],
+      ai_summary: 'Your personal wellness summary will be available as you add daily logs.'
+    };
+  }
+
+  const average = (key) => logs.reduce((sum, item) => sum + Number(item[key] || 0), 0) / logs.length;
+  const sleep = Math.round(average('sleep_hours') * 10) / 10;
+  const steps = Math.round(average('steps'));
+  const screen = Math.round(average('screen_time_hours') * 10) / 10;
+  const insights = [
+    sleep < 7
+      ? `Your average sleep across ${logs.length} logged days was ${sleep} hours; consider protecting a little more time for rest.`
+      : `Your average sleep across ${logs.length} logged days was ${sleep} hours. Notice whether this amount leaves you feeling rested.`,
+    steps < 5000
+      ? `Your average activity was ${steps} steps per logged day; a short walk or movement break may be a manageable next step.`
+      : `Your average activity was ${steps} steps per logged day. Keep choosing movement that feels sustainable.`,
+    screen > 6
+      ? `Your screen time averaged ${screen} hours per logged day; try adding one short screen-free pause.`
+      : `Your screen time averaged ${screen} hours per logged day. Notice how breaks affect your focus and rest.`
+  ];
+
   return {
-    insights: [
-      "Consistent sleep between 7-8 hours is strongly tied to optimal daytime mood stability.",
-      "Daily walking breaks of 6,000+ steps reduce physical signs of anxiety and mental fatigue.",
-      "Limiting late-evening screen time below 4 hours promotes restorative REM sleep cycles."
-    ],
-    ai_summary: "Your daily logs provide a strong baseline for habit consistency. Maintaining steady rest cycles is your greatest lever for mental resilience."
+    insights,
+    ai_summary: `This summary is based on ${logs.length} of your recent daily logs: ${sleep} hours of sleep, ${steps} steps, and ${screen} hours of screen time on average. Use these as observations, not judgments, and choose one small adjustment that feels realistic.`
   };
 }
 
@@ -152,6 +168,24 @@ function getHeuristicAnalysis(text, riskLevel) {
   const hasAlways = lower.includes('always') || lower.includes('never');
   const hasWorst = lower.includes('ruined') || lower.includes('terrible') || lower.includes('disaster') || lower.includes('worst');
   const hasShould = lower.includes('should') || lower.includes('must') || lower.includes('ought');
+  const countMatches = (terms) => terms.reduce((count, term) => {
+    const escaped = term.replace(/[.*+?^${}()|[\]\\]/g, '\\$&');
+    return count + (new RegExp(`\\b${escaped}\\b`, 'i').test(lower) ? 1 : 0);
+  }, 0);
+  const anxietyCount = countMatches(['anxious', 'anxiety', 'worried', 'worry', 'nervous', 'panic', 'afraid', 'fear', 'uneasy', 'restless']);
+  const stressCount = countMatches(['stressed', 'stress', 'overwhelmed', 'pressure', 'tense', 'tension', 'exhausted', 'fatigue', 'tired', 'busy', 'deadline', 'workload', 'frustrated', 'drained']);
+  const sadnessCount = countMatches(['sad', 'sadness', 'lonely', 'alone', 'empty', 'grief', 'crying', 'hopeless', 'down', 'disappointed', 'numb']);
+  const positiveCount = countMatches(['calm', 'grateful', 'happy', 'hopeful', 'proud', 'peaceful', 'enjoyed', 'better', 'relieved', 'excited', 'content']);
+  const base = riskLevel === 'High' ? 68 : riskLevel === 'Medium' ? 45 : 20;
+  const boundedScore = (score) => Math.max(5, Math.min(95, score));
+
+  const emotions = {
+    anxiety: boundedScore(base + anxietyCount * 12 - positiveCount * 5),
+    stress: boundedScore(base + stressCount * 12 - positiveCount * 5),
+    sadness: boundedScore(base + sadnessCount * 12 - positiveCount * 8),
+    resilience: boundedScore((riskLevel === 'High' ? 42 : riskLevel === 'Medium' ? 65 : 82)
+      + positiveCount * 8 - (anxietyCount + sadnessCount) * 4)
+  };
 
   const distortions = [];
   if (hasAlways) {
@@ -184,26 +218,56 @@ function getHeuristicAnalysis(text, riskLevel) {
     });
   }
 
-  const isHigh = riskLevel === 'High';
-  const isMed = riskLevel === 'Medium';
+  const dominantEmotion = [
+    ['anxiety', anxietyCount],
+    ['stress', stressCount],
+    ['sadness', sadnessCount],
+    ['hopefulness', positiveCount]
+  ].sort((a, b) => b[1] - a[1])[0][0];
+  const reflectionByEmotion = {
+    anxiety: 'Your entry suggests worry is taking up a lot of space right now. You deserve patience as you work through what feels uncertain.',
+    stress: 'Your entry points to a demanding stretch and some real pressure. It may help to give yourself permission to take one thing at a time.',
+    sadness: 'Your words suggest things may feel heavy or lonely. You deserve support and care while you move through this moment.',
+    hopefulness: 'Your entry includes signs of hope or appreciation. Those moments matter, even when other parts of life feel difficult.',
+    neutral: 'Your entry shows thoughtful self-reflection. Taking a moment to notice what you need can help you choose a gentle next step.'
+  };
+  const emotion = anxietyCount + stressCount + sadnessCount + positiveCount > 0
+    ? dominantEmotion
+    : 'neutral';
+  const actionsByEmotion = {
+    anxiety: [
+      'Name one worry and separate what you know from what you are imagining.',
+      'Try a slow breathing exercise, making each exhale a little longer than the inhale.',
+      'Choose one small next step you can take today.'
+    ],
+    stress: [
+      'Take a short pause and relax your shoulders before returning to the next task.',
+      'Write down what needs attention now and what can wait.',
+      'Step away from your screen for a few minutes if you can.'
+    ],
+    sadness: [
+      'Reach out to someone you trust and let them know how today feels.',
+      'Choose one comforting activity that feels manageable right now.',
+      'Be gentle with yourself; you do not have to solve everything today.'
+    ],
+    hopefulness: [
+      'Write down what helped you feel hopeful or grateful today.',
+      'Make a little room for an activity that has felt meaningful to you.',
+      'Share a positive moment with someone you care about.'
+    ],
+    neutral: [
+      'Pause for a moment and notice what you need most right now.',
+      'Write down one thing within your control today.',
+      'Take a short walk or stretch to reset your attention.'
+    ]
+  };
 
   return {
-    emotions: {
-      anxiety: isHigh ? 82 : isMed ? 58 : 24,
-      stress: isHigh ? 88 : isMed ? 64 : 32,
-      sadness: isHigh ? 78 : isMed ? 45 : 18,
-      resilience: isHigh ? 42 : isMed ? 65 : 86
-    },
+    emotions,
     cognitive_distortions: distortions,
-    compassionate_summary: isHigh
-      ? "You are carrying a tremendous amount of weight right now, and your pain is deeply acknowledged. Remember you do not have to navigate this alone."
-      : isMed
-        ? "You appear to be experiencing noticeable tension and cognitive fatigue. Taking gentle steps to ground your nervous system will make a difference."
-        : "Your writing reflects healthy self-awareness and emotional equilibrium. Continue cultivating this mindful reflection.",
-    recommended_actions: [
-      "Practice 3 minutes of 4-7-8 rhythmic breathing to calm physiological tension.",
-      "Write down one thing within your direct control right now and let go of the rest.",
-      "Step outside for a 10-minute walk without your phone to reset your mental space."
-    ]
+    compassionate_summary: riskLevel === 'High'
+      ? `Your screening indicates elevated distress. ${reflectionByEmotion[emotion]} Please consider reaching out to someone you trust for support.`
+      : reflectionByEmotion[emotion],
+    recommended_actions: actionsByEmotion[emotion]
   };
 }

@@ -35,8 +35,8 @@ export function AuthProvider({ children }) {
     setUser(userValue);
   }, []);
 
-  const register = useCallback(async ({ name, email, password }) => {
-    const res = await api.register({ name, email, password });
+  const register = useCallback(async ({ name, email, password, category }) => {
+    const res = await api.register({ name, email, password, category });
     saveSession(res.data.token, res.data.user);
     return res.data;
   }, [saveSession]);

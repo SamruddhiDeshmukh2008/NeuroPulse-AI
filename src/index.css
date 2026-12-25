@@ -25,6 +25,16 @@
 
   body {
     @apply bg-[var(--color-bg)] text-[var(--color-text)] font-sans transition-colors duration-300;
+    background-image:
+      radial-gradient(60rem circle at 8% 0%, rgba(125, 211, 252, 0.13), transparent 50%),
+      radial-gradient(55rem circle at 96% 18%, rgba(196, 181, 253, 0.12), transparent 48%);
+    background-attachment: fixed;
+  }
+
+  .dark body {
+    background-image:
+      radial-gradient(60rem circle at 8% 0%, rgba(14, 116, 144, 0.16), transparent 50%),
+      radial-gradient(55rem circle at 96% 18%, rgba(109, 40, 217, 0.14), transparent 48%);
   }
 
   * {
@@ -136,4 +146,15 @@
 .dark .recharts-tooltip-wrapper .recharts-default-tooltip {
   background-color: #1a1726 !important;
   border-color: #2d2a3e !important;
+}
+
+@media (prefers-reduced-motion: reduce) {
+  *,
+  *::before,
+  *::after {
+    animation-duration: 0.01ms !important;
+    animation-iteration-count: 1 !important;
+    scroll-behavior: auto !important;
+    transition-duration: 0.01ms !important;
+  }
 }
