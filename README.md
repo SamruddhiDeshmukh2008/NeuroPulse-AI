@@ -163,7 +163,8 @@ The repository includes a Render Blueprint in `render.yaml` for the static front
 1. Push the repository to GitHub.
 2. In Render, choose **New → Blueprint**, select this repository, and apply `render.yaml`.
 3. Enter an administrator email and a unique password of at least 12 characters when prompted. Render generates `SESSION_SECRET`; do not commit secrets.
-4. Wait for all three services to finish deploying. Check `/health` on both the API and ML service. Add `GROQ_API_KEY` to the API service in Render if you want Groq-powered responses.
+4. Ensure the API service's `FRONTEND_URL` exactly matches the frontend's `onrender.com` URL, with no trailing slash. Render may append a suffix to service URLs.
+5. Wait for all three services to finish deploying. Check `/health` on both the API and ML service. Add `GROQ_API_KEY` to the API service in Render if you want Groq-powered responses.
 
 This is a **preview**, not durable production hosting. The free API and ML services can sleep and have cold starts. The API stores data in a JSON file on Render's ephemeral filesystem, and sessions are held in memory, so accounts, journal analyses, logs, task progress, and sign-ins can be lost when the service restarts, spins down, or redeploys. Use persistent storage and a persistent session store before relying on it for real users or sensitive records.
 

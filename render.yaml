@@ -22,7 +22,7 @@ services:
           type: web
           property: hostport
       - key: FRONTEND_URL
-        value: https://neuropulse-frontend.onrender.com
+        value: https://neuropulse-frontend-bif6.onrender.com
 
   - type: web
     name: neuropulse-ml
