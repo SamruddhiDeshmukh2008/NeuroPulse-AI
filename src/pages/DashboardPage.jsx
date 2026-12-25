@@ -11,10 +11,14 @@ import {
   Smartphone,
   Wind,
   Sparkles,
+  Database,
+  Loader2,
 } from 'lucide-react';
+import toast from 'react-hot-toast';
 import { useAuth } from '../context/AuthContext';
 import api from '../api';
 import { Card } from '../components/Card';
+import { Button } from '../components/Button';
 import { RiskBadge } from '../components/RiskBadge';
 import { SkeletonCard } from '../components/Skeleton';
 import { getApiErrorMessage, averageOf } from '../utils/formatters';
@@ -35,6 +39,9 @@ export default function DashboardPage() {
   const [latestAnalysis, setLatestAnalysis] = useState(null);
   const [taskSummary, setTaskSummary] = useState(null);
   const [loading, setLoading] = useState(true);
+  const [seedFormOpen, setSeedFormOpen] = useState(false);
+  const [seedConfirmed, setSeedConfirmed] = useState(false);
+  const [seeding, setSeeding] = useState(false);
 
   useEffect(() => {
     const fetchData = async () => {
@@ -69,6 +76,35 @@ export default function DashboardPage() {
     return 'Good evening';
   };
 
+  const handleSeedSampleData = async (event) => {
+    event.preventDefault();
+    if (!seedConfirmed || seeding) return;
+
+    setSeeding(true);
+    try {
+      const response = await api.seedAdminSampleData();
+      toast.success(response.data.message);
+      setSeedFormOpen(false);
+      setSeedConfirmed(false);
+      try {
+        const [logsRes, analysisRes, tasksRes] = await Promise.all([
+          api.getLogs(),
+          api.getLatestAnalysis(),
+          api.getDailyTasks()
+        ]);
+        setLogs(logsRes.data);
+        setLatestAnalysis(analysisRes.data.analysis);
+        setTaskSummary(tasksRes.data);
+      } catch (error) {
+        toast.error(`Sample data was added, but dashboard data could not be refreshed: ${getApiErrorMessage(error)}`);
+      }
+    } catch (error) {
+      toast.error(getApiErrorMessage(error));
+    } finally {
+      setSeeding(false);
+    }
+  };
+
   if (loading) {
     return (
       <div className="page-container animate-fade-in">
@@ -92,6 +128,68 @@ export default function DashboardPage() {
         </h1>
         <p className="section-subtitle">Here&apos;s your wellness overview</p>
       </div>
+
+      {user?.role === 'admin' && (
+        <Card className="mb-8 border border-brand-500/20">
+          <div className="flex flex-col gap-5 sm:flex-row sm:items-start sm:justify-between">
+            <div className="flex items-start gap-3">
+              <div className="w-10 h-10 shrink-0 rounded-xl bg-brand-500/10 text-brand-500 flex items-center justify-center">
+                <Database size={20} />
+              </div>
+              <div>
+                <h2 className="font-bold text-[var(--color-text)]">Seed this admin account</h2>
+                <p className="mt-1 text-sm text-[var(--color-text-secondary)]">
+                  Add 7 synthetic wellness logs, 3 sample screenings, and today&apos;s sample task rewards.
+                  This is limited to your signed-in admin account and won&apos;t overwrite existing records.
+                </p>
+              </div>
+            </div>
+            {!seedFormOpen && (
+              <Button type="button" className="shrink-0" onClick={() => setSeedFormOpen(true)}>
+                Prepare sample data
+              </Button>
+            )}
+          </div>
+
+          {seedFormOpen && (
+            <form onSubmit={handleSeedSampleData} className="mt-5 border-t border-[var(--color-border)] pt-5">
+              <p className="mb-4 text-sm text-[var(--color-text-secondary)]">
+                These entries are labeled as synthetic sample data. Seeding is available only when this admin account has no existing logs, screenings, or task completions.
+              </p>
+              <label className="mb-5 flex items-start gap-3 text-sm text-[var(--color-text)]">
+                <input
+                  type="checkbox"
+                  checked={seedConfirmed}
+                  onChange={(event) => setSeedConfirmed(event.target.checked)}
+                  className="mt-1 h-4 w-4 accent-brand-600"
+                />
+                <span>I understand this will add fictional sample records to the current admin account.</span>
+              </label>
+              <div className="flex flex-wrap gap-3">
+                <Button
+                  type="submit"
+                  disabled={!seedConfirmed || seeding}
+                  className="inline-flex items-center gap-2"
+                >
+                  {seeding ? <Loader2 size={16} className="animate-spin" /> : <Database size={16} />}
+                  {seeding ? 'Adding sample data…' : 'Add sample data'}
+                </Button>
+                <Button
+                  type="button"
+                  variant="ghost"
+                  disabled={seeding}
+                  onClick={() => {
+                    setSeedFormOpen(false);
+                    setSeedConfirmed(false);
+                  }}
+                >
+                  Cancel
+                </Button>
+              </div>
+            </form>
+          )}
+        </Card>
+      )}
 
       {/* Summary Cards */}
       <div className="grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-4 gap-6 mb-10">
