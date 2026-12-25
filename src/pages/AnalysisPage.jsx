@@ -11,6 +11,141 @@ import { HelplineCard } from '../components/HelplineCard';
 import { validateAnalysisText } from '../utils/validators';
 import { getApiErrorMessage } from '../utils/formatters';
 
+function getTextAdjustedInsights(text, modelInsights, riskLevel) {
+  const cues = {
+    anxiety: ['anxious', 'anxiety', 'worried', 'worry', 'nervous', 'panic', 'afraid', 'fear', 'uneasy', 'restless', 'scared', 'dread', 'overthinking'],
+    stress: ['stressed', 'stress', 'overwhelmed', 'pressure', 'tense', 'tension', 'exhausted', 'fatigue', 'tired', 'busy', 'deadline', 'workload', 'frustrated', 'drained', 'burned out'],
+    sadness: ['sad', 'sadness', 'lonely', 'alone', 'empty', 'grief', 'crying', 'hopeless', 'down', 'disappointed', 'numb', 'heartbroken'],
+    positive: ['calm', 'grateful', 'happy', 'hopeful', 'proud', 'peaceful', 'enjoyed', 'better', 'relieved', 'excited', 'content', 'supported']
+  };
+  const count = (terms) => terms.reduce((total, term) => {
+    const escaped = term.replace(/[.*+?^${}()|[\]\\]/g, '\\$&');
+    const matches = text.match(new RegExp(`\\b${escaped}\\b`, 'gi'));
+    return total + (matches ? matches.length : 0);
+  }, 0);
+  const anxiety = count(cues.anxiety);
+  const stress = count(cues.stress);
+  const sadness = count(cues.sadness);
+  const positive = count(cues.positive);
+  const score = (key, adjustment) => Math.max(0, Math.min(100, (modelInsights?.emotions?.[key] ?? 50) + adjustment));
+  const emotions = {
+    anxiety: score('anxiety', anxiety * 6 - positive * 3),
+    stress: score('stress', stress * 6 - positive * 3),
+    sadness: score('sadness', sadness * 6 - positive * 4),
+    resilience: score('resilience', positive * 5 - (anxiety + stress + sadness) * 2)
+  };
+  const emotion = [
+    ['anxiety', anxiety],
+    ['stress', stress],
+    ['sadness', sadness],
+    ['hopefulness', positive]
+  ].sort((a, b) => b[1] - a[1])[0];
+  const dominant = emotion[1] > 0 ? emotion[0] : 'neutral';
+
+  const patternByEmotion = {
+    anxiety: {
+      name: 'Worry-focused thinking',
+      explanation: 'Uncertainty can make possible outcomes feel more certain or immediate than they are.',
+      reframe: 'Try separating what you know right now from what you are worried might happen.'
+    },
+    stress: {
+      name: 'Stress-amplified thinking',
+      explanation: 'When demands pile up, it can be harder to see that tasks can be handled one at a time.',
+      reframe: 'You do not have to solve everything at once; choose the next manageable step.'
+    },
+    sadness: {
+      name: 'Low-mood perspective',
+      explanation: 'Feeling low can make it harder to notice support or possibilities around you.',
+      reframe: 'This feeling is real, and it may not tell the whole story of what is possible.'
+    },
+    hopefulness: {
+      name: 'Noticing your strengths',
+      explanation: 'Your entry includes positive feelings or moments of appreciation.',
+      reframe: 'Take a moment to notice what helped create this feeling and how you can make room for more of it.'
+    },
+    neutral: {
+      name: 'Reflective thinking',
+      explanation: 'Your entry does not point to a clear thinking trap; reflection can still help clarify what matters.',
+      reframe: 'Pause and ask yourself what you need most in this moment.'
+    }
+  };
+  const distortions = [];
+  if (/\b(always|never|everyone|nobody|nothing)\b/i.test(text)) {
+    distortions.push({
+      name: 'Overgeneralization',
+      explanation: 'Words like “always” or “never” can turn one difficult moment into a rule about everything.',
+      reframe: 'Try describing what is happening right now, rather than assuming it will always be this way.'
+    });
+  }
+  if (/\b(worst|disaster|terrible|ruined|unbearable|everything is falling apart)\b/i.test(text)) {
+    distortions.push({
+      name: 'Catastrophizing',
+      explanation: 'Focusing on the worst possible outcome can make uncertainty feel overwhelming.',
+      reframe: 'Consider what is most likely to happen, and what support you could use if things are difficult.'
+    });
+  }
+  if (/\b(should|must|ought to)\b/i.test(text)) {
+    distortions.push({
+      name: 'Rigid expectations',
+      explanation: 'Strict expectations can add guilt or pressure when you are already having a hard time.',
+      reframe: 'Try changing “I should” to “I would like to” or “I can choose to,” while respecting your limits.'
+    });
+  }
+  if (/\b(my fault|blame myself|i caused|i ruined)\b/i.test(text)) {
+    distortions.push({
+      name: 'Self-blame',
+      explanation: 'Taking all the blame can overlook other circumstances and the limits of your control.',
+      reframe: 'Try looking at the situation with the same fairness and compassion you would offer someone else.'
+    });
+  }
+  if (!distortions.length) distortions.push(patternByEmotion[dominant]);
+
+  const reflections = {
+    anxiety: 'Your entry suggests uncertainty or worry is weighing on you. You can take this one moment at a time and focus on what is within reach.',
+    stress: 'Your entry points to pressure or fatigue. You deserve a pause, and it is okay to handle one thing at a time.',
+    sadness: 'Your words suggest things may feel heavy right now. You deserve care and support as you move through this moment.',
+    hopefulness: 'Your entry includes hope or appreciation. Those moments matter, and you can let them remind you of what supports you.',
+    neutral: 'Your entry shows thoughtful self-reflection. Taking a moment to notice what you need can help you choose a gentle next step.'
+  };
+  const actions = {
+    anxiety: [
+      'Write down one worry and separate what you know from what you are imagining.',
+      'Take a few slow breaths, making each exhale a little longer.',
+      'Choose one small next step you can take today.'
+    ],
+    stress: [
+      'Pause briefly and relax your shoulders before choosing what to do next.',
+      'Write down what needs attention now and what can wait.',
+      'Take a short screen-free break if you can.'
+    ],
+    sadness: [
+      'Reach out to someone you trust and share how today feels.',
+      'Choose one comforting activity that feels manageable.',
+      'Be gentle with yourself; you do not have to solve everything today.'
+    ],
+    hopefulness: [
+      'Note what helped you feel hopeful or grateful today.',
+      'Make a little room for an activity that feels meaningful.',
+      'Share a positive moment with someone you care about.'
+    ],
+    neutral: [
+      'Pause and notice what you need most right now.',
+      'Write down one thing within your control today.',
+      'Take a short walk or stretch to reset your attention.'
+    ]
+  };
+
+  return {
+    ...modelInsights,
+    emotions,
+    cognitive_distortions: distortions,
+    compassionate_summary: riskLevel === 'High'
+      ? `Your screening indicates elevated distress. ${reflections[dominant]} Please consider reaching out to someone you trust for support.`
+      : reflections[dominant],
+    recommended_actions: actions[dominant]
+  };
+}
+
 export default function AnalysisPage() {
   const [text, setText] = useState('');
   const [error, setError] = useState('');
@@ -103,7 +238,12 @@ export default function AnalysisPage() {
     setResult(null);
     try {
       const res = await api.analyze({ text });
-      setResult(res.data);
+      setResult({
+        ...res.data,
+        ai_insights: res.data.ai_insights
+          ? getTextAdjustedInsights(text, res.data.ai_insights, res.data.risk_level)
+          : res.data.ai_insights
+      });
     } catch (err) {
       toast.error(getApiErrorMessage(err));
     } finally {

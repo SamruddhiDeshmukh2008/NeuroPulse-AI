@@ -3,6 +3,9 @@ import { Wind, Play, Pause, RotateCcw, CheckCircle2, Sparkles, HeartHandshake, E
 import { Card } from '../components/Card';
 import { Button } from '../components/Button';
 import { HelplineCard } from '../components/HelplineCard';
+import { AmbientSoundPlayer } from '../components/AmbientSoundPlayer';
+import { GuidedMeditation } from '../components/GuidedMeditation';
+import { MindfulnessGames } from '../components/MindfulnessGames';
 
 export default function CalmZonePage() {
   // Box Breathing State (Inhale 4s -> Hold 4s -> Exhale 4s -> Hold 4s)
@@ -186,6 +189,16 @@ export default function CalmZonePage() {
           <HelplineCard />
         </div>
       </div>
+
+      <section className="space-y-6" aria-labelledby="calm-activities-heading">
+        <div>
+          <h2 id="calm-activities-heading" className="text-2xl font-bold text-[var(--color-text)]">Choose a calming activity</h2>
+          <p className="text-sm text-[var(--color-text-secondary)] mt-1">Pick what feels supportive right now; you can stop or switch at any time.</p>
+        </div>
+        <AmbientSoundPlayer />
+        <GuidedMeditation />
+        <MindfulnessGames />
+      </section>
 
       {/* 5-4-3-2-1 Sensory Grounding Section */}
       <Card className="p-8">

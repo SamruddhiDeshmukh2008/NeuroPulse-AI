@@ -19,6 +19,24 @@ const api = {
   analyze: (data) =>
     useMock ? mock.analyze(data) : client.post('/api/analyze', data),
 
+  getLatestAnalysis: () =>
+    useMock ? mock.getLatestAnalysis() : client.get('/api/analysis/latest'),
+
+  getWellnessProfile: () =>
+    useMock ? mock.getWellnessProfile() : client.get('/api/wellness/profile'),
+
+  updateWellnessProfile: (data) =>
+    useMock ? mock.updateWellnessProfile(data) : client.put('/api/wellness/profile', data),
+
+  getDailyTasks: () =>
+    useMock ? mock.getDailyTasks() : client.get('/api/wellness/tasks'),
+
+  completeDailyTask: (taskId) =>
+    useMock ? mock.completeDailyTask(taskId) : client.post(`/api/wellness/tasks/${taskId}/complete`),
+
+  getWeeklyReport: () =>
+    useMock ? mock.getWeeklyReport() : client.get('/api/wellness/weekly-report'),
+
   // Daily Logs
   getLogs: (days = 14) =>
     useMock ? mock.getLogs() : client.get(`/api/logs?days=${days}`),

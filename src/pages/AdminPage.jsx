@@ -151,7 +151,7 @@ export default function AdminPage() {
         <Card>
           <div className="flex items-center gap-2 mb-4">
             <TrendingUp size={18} className="text-brand-500" />
-            <h2 className="font-bold text-[var(--color-text)]">Weekly Analyses</h2>
+            <h2 className="font-bold text-[var(--color-text)]">Daily Analyses · Last 7 Days</h2>
           </div>
           <div className="h-64">
             <ResponsiveContainer width="100%" height="100%">
