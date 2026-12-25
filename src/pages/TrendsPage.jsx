@@ -112,6 +112,12 @@ export default function TrendsPage() {
         </p>
       </div>
 
+      {logs.some((log) => log.isSample) && (
+        <div className="rounded-xl border border-amber-300/50 bg-amber-50/70 px-4 py-3 text-sm text-amber-800 dark:border-amber-500/20 dark:bg-amber-500/10 dark:text-amber-200">
+          Charts include synthetic sample data. These entries are for demonstration and are not personal wellness records.
+        </div>
+      )}
+
       {/* Groq AI Wellness Intelligence Card */}
       {aiInsights && (
         <Card className="p-6 gradient-bg-subtle border border-brand-200 dark:border-brand-800">

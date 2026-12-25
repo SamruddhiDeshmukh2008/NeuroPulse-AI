@@ -168,7 +168,7 @@ The repository includes a Render Blueprint in `render.yaml` for the static front
 
 This is a **preview**, not durable production hosting. The free API and ML services can sleep and have cold starts. The API stores data in a JSON file on Render's ephemeral filesystem, and sessions are held in memory, so accounts, journal analyses, logs, task progress, and sign-ins can be lost when the service restarts, spins down, or redeploys. Use persistent storage and a persistent session store before relying on it for real users or sensitive records.
 
-The seeded demo accounts are for local development only. Render creates the admin account from the prompted `ADMIN_EMAIL` and `ADMIN_PASSWORD` values.
+The seeded demo accounts are for local development only. Render creates the admin account from the prompted `ADMIN_EMAIL` and `ADMIN_PASSWORD` values. The admin dashboard also has an optional sample-data form that adds synthetic logs, screenings, and task rewards only to the signed-in admin account; it refuses to seed an account that already has wellness records.
 
 ---
 

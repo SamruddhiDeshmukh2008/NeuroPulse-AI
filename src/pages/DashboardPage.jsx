@@ -144,7 +144,9 @@ export default function DashboardPage() {
           <div className="flex items-start justify-between mb-4">
             <div>
               <p className="text-sm font-medium text-[var(--color-text-secondary)]">Avg Sleep (7 days)</p>
-              <p className="text-xs text-[var(--color-text-secondary)] mt-1">Hours per night</p>
+              <p className="text-xs text-[var(--color-text-secondary)] mt-1">
+                {recentLogs.some((log) => log.isSample) ? 'Synthetic sample data' : 'Hours per night'}
+              </p>
             </div>
             <Moon size={20} className="text-indigo-500" />
           </div>

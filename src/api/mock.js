@@ -656,6 +656,102 @@ const mock = {
     };
   },
 
+  async seedAdminSampleData() {
+    await delay();
+    const user = getMockUser();
+    if (user.role !== 'admin') {
+      throw { response: { status: 403, data: { message: 'Admin access is required to seed sample data.' } } };
+    }
+
+    const userHasData = [mockLogs, mockAnalyses, mockTaskCompletions].some((rows) =>
+      rows.some((item) => item.userId === user.id)
+    );
+    if (userHasData) {
+      throw {
+        response: {
+          status: 409,
+          data: { message: 'Sample data can only be added to an empty admin account. No existing records were changed.' }
+        }
+      };
+    }
+
+    const today = new Date();
+    today.setUTCHours(12, 0, 0, 0);
+    const dateForOffset = (daysAgo) => {
+      const date = new Date(today);
+      date.setUTCDate(date.getUTCDate() - daysAgo);
+      return date.toISOString().slice(0, 10);
+    };
+    const metrics = [
+      { sleep_hours: 7.5, steps: 7200, screen_time_hours: 4.1 },
+      { sleep_hours: 8, steps: 8100, screen_time_hours: 3.8 },
+      { sleep_hours: 6.5, steps: 5400, screen_time_hours: 5.2 },
+      { sleep_hours: 7, steps: 9200, screen_time_hours: 4.5 },
+      { sleep_hours: 7.5, steps: 7600, screen_time_hours: 4.2 },
+      { sleep_hours: 8, steps: 6800, screen_time_hours: 4 },
+      { sleep_hours: 7.5, steps: 8500, screen_time_hours: 3.5 }
+    ];
+    const logs = metrics.map((values, index) => ({
+      id: `sample-log-${Date.now()}-${index}`,
+      userId: user.id,
+      date: dateForOffset(metrics.length - index - 1),
+      ...values,
+      isSample: true
+    }));
+    const entries = [
+      {
+        daysAgo: 6,
+        text: '[SAMPLE DATA] I felt worried and stressed about a presentation, then practiced and felt more settled.'
+      },
+      {
+        daysAgo: 3,
+        text: '[SAMPLE DATA] I enjoyed a quiet walk, felt grateful for support, and made steady progress on my tasks.'
+      },
+      {
+        daysAgo: 0,
+        text: '[SAMPLE DATA] A busy week felt demanding, but I took a pause, planned one step, and felt hopeful.'
+      }
+    ];
+    const analyses = entries.map(({ daysAgo, text }, index) => {
+      const date = dateForOffset(daysAgo);
+      const result = analyzeText(text);
+      return {
+        id: `sample-analysis-${Date.now()}-${index}`,
+        userId: user.id,
+        text,
+        ...result,
+        label: `SAMPLE DATA: ${result.label}`,
+        ai_insights: analyzeInsights(text, result.risk_level),
+        disclaimer: 'Synthetic demonstration data; not a personal screening result.',
+        date,
+        createdAt: new Date(`${date}T12:00:00.000Z`).toISOString(),
+        isSample: true
+      };
+    });
+    const tasks = getTaskTemplates(user.category || 'Other', dateForOffset(0)).map((task, index) => ({
+      id: `sample-task-${Date.now()}-${index}`,
+      userId: user.id,
+      date: dateForOffset(0),
+      taskId: task.id,
+      points: task.points,
+      completedAt: new Date().toISOString(),
+      isSample: true
+    }));
+
+    mockLogs.push(...logs);
+    mockAnalyses.push(...analyses);
+    mockTaskCompletions.push(...tasks);
+    writeStored('neuropulse_mock_logs', mockLogs);
+    writeStored('neuropulse_mock_analyses', mockAnalyses);
+    writeStored('neuropulse_mock_task_completions', mockTaskCompletions);
+    return {
+      data: {
+        message: 'Synthetic sample data was added to the signed-in admin account.',
+        counts: { logs: logs.length, analyses: analyses.length, tasks: tasks.length }
+      }
+    };
+  },
+
   // GROQ AI FEATURES
   async chatWithAI(messages) {
     await delay(600);

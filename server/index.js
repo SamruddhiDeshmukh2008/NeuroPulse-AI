@@ -902,6 +902,116 @@ app.delete('/api/privacy/data', authenticateSession, (req, res) => {
 // -------------------------------------------------------------
 // ADMIN STATS
 // -------------------------------------------------------------
+app.post('/api/admin/seed-sample-data', authenticateSession, requireAdmin, (req, res) => {
+  try {
+    const data = db.read();
+    const existingRows = [
+      data.logs || [],
+      data.analyses || [],
+      data.taskCompletions || []
+    ];
+    const hasExistingData = existingRows.some((rows) =>
+      rows.some((item) => item.userId === req.user.id)
+    );
+    if (hasExistingData) {
+      return res.status(409).json({
+        message: 'Sample data can only be added to an empty admin account. No existing records were changed.'
+      });
+    }
+
+    const user = (data.users || []).find((item) => item.id === req.user.id);
+    if (!user || user.role !== 'admin') {
+      return res.status(403).json({ message: 'Admin access is required to seed sample data.' });
+    }
+
+    const today = new Date();
+    today.setUTCHours(12, 0, 0, 0);
+    const dateForOffset = (daysAgo) => {
+      const date = new Date(today);
+      date.setUTCDate(date.getUTCDate() - daysAgo);
+      return date.toISOString().slice(0, 10);
+    };
+    const logMetrics = [
+      { sleep_hours: 7.5, steps: 7200, screen_time_hours: 4.1 },
+      { sleep_hours: 8, steps: 8100, screen_time_hours: 3.8 },
+      { sleep_hours: 6.5, steps: 5400, screen_time_hours: 5.2 },
+      { sleep_hours: 7, steps: 9200, screen_time_hours: 4.5 },
+      { sleep_hours: 7.5, steps: 7600, screen_time_hours: 4.2 },
+      { sleep_hours: 8, steps: 6800, screen_time_hours: 4 },
+      { sleep_hours: 7.5, steps: 8500, screen_time_hours: 3.5 }
+    ];
+    const sampleLogs = logMetrics.map((metrics, index) => {
+      const date = dateForOffset(logMetrics.length - index - 1);
+      return {
+        id: randomUUID(),
+        userId: req.user.id,
+        date,
+        ...metrics,
+        isSample: true
+      };
+    });
+
+    const sampleEntries = [
+      {
+        daysAgo: 6,
+        text: '[SAMPLE DATA] I felt worried and stressed about a presentation, then practiced and felt more settled.'
+      },
+      {
+        daysAgo: 3,
+        text: '[SAMPLE DATA] I enjoyed a quiet walk, felt grateful for support, and made steady progress on my tasks.'
+      },
+      {
+        daysAgo: 0,
+        text: '[SAMPLE DATA] A busy week felt demanding, but I took a pause, planned one step, and felt hopeful.'
+      }
+    ];
+    const sampleAnalyses = sampleEntries.map(({ daysAgo, text }) => {
+      const date = dateForOffset(daysAgo);
+      const prediction = getFallbackTextPrediction(text);
+      return {
+        id: randomUUID(),
+        userId: req.user.id,
+        text,
+        label: `SAMPLE DATA: ${prediction.label}`,
+        risk_level: prediction.risk_level,
+        confidence: prediction.confidence,
+        probability: prediction.probability,
+        disclaimer: 'Synthetic demonstration data; not a personal screening result.',
+        date,
+        createdAt: new Date(`${date}T12:00:00.000Z`).toISOString(),
+        isSample: true
+      };
+    });
+    const todayKey = dateForOffset(0);
+    const sampleTasks = getDailyTaskTemplates(user.category || 'Other', todayKey).map((task) => ({
+      id: randomUUID(),
+      userId: req.user.id,
+      date: todayKey,
+      taskId: task.id,
+      points: task.points,
+      completedAt: new Date().toISOString(),
+      isSample: true
+    }));
+
+    data.logs = [...(data.logs || []), ...sampleLogs];
+    data.analyses = [...(data.analyses || []), ...sampleAnalyses];
+    data.taskCompletions = [...(data.taskCompletions || []), ...sampleTasks];
+    db.write(data);
+
+    return res.status(201).json({
+      message: 'Synthetic sample data was added to the signed-in admin account.',
+      counts: {
+        logs: sampleLogs.length,
+        analyses: sampleAnalyses.length,
+        tasks: sampleTasks.length
+      }
+    });
+  } catch (err) {
+    console.error('Seed admin sample data error:', err);
+    return res.status(500).json({ message: 'Failed to seed sample data.' });
+  }
+});
+
 app.get('/api/admin/stats', authenticateSession, requireAdmin, async (req, res) => {
   try {
     const data = db.read();

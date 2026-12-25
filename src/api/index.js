@@ -65,6 +65,9 @@ const api = {
   getAdminStats: () =>
     useMock ? mock.getAdminStats() : client.get('/api/admin/stats'),
 
+  seedAdminSampleData: () =>
+    useMock ? mock.seedAdminSampleData() : client.post('/api/admin/seed-sample-data'),
+
   // Groq AI Features
   chatWithAI: (messages) =>
     useMock ? mock.chatWithAI(messages) : client.post('/api/ai/chat', { messages }),
