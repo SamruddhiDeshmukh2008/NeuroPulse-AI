@@ -1,4 +1,4 @@
-import { useState, useEffect } from 'react';
+import { useState, useEffect, useRef } from 'react';
 import { Wind, Play, Pause, RotateCcw, CheckCircle2, Sparkles, HeartHandshake, Eye, Hand, Ear, Coffee, Smile } from 'lucide-react';
 import { Card } from '../components/Card';
 import { Button } from '../components/Button';
@@ -7,19 +7,61 @@ import { AmbientSoundPlayer } from '../components/AmbientSoundPlayer';
 import { GuidedMeditation } from '../components/GuidedMeditation';
 import { MindfulnessGames } from '../components/MindfulnessGames';
 
+function playPhaseTone(context, phaseIndex) {
+  if (!context || context.state !== 'running') return;
+
+  const notesByPhase = [
+    [{ frequency: 440, offset: 0 }, { frequency: 587, offset: 0.2 }],
+    [{ frequency: 784, offset: 0 }],
+    [{ frequency: 587, offset: 0 }, { frequency: 392, offset: 0.2 }],
+    [{ frequency: 330, offset: 0 }]
+  ];
+
+  notesByPhase[phaseIndex].forEach(({ frequency, offset }) => {
+    const oscillator = context.createOscillator();
+    const gain = context.createGain();
+    const startAt = context.currentTime + offset;
+    oscillator.type = 'sine';
+    oscillator.frequency.setValueAtTime(frequency, startAt);
+    gain.gain.setValueAtTime(0.0001, startAt);
+    gain.gain.exponentialRampToValueAtTime(0.08, startAt + 0.04);
+    gain.gain.exponentialRampToValueAtTime(0.0001, startAt + 0.34);
+    oscillator.connect(gain);
+    gain.connect(context.destination);
+    oscillator.start(startAt);
+    oscillator.stop(startAt + 0.36);
+  });
+}
+
+function speakPhase(phrase) {
+  const Utterance = window.SpeechSynthesisUtterance;
+  if (!window.speechSynthesis || !Utterance) return false;
+
+  window.speechSynthesis.cancel();
+  const utterance = new Utterance(phrase);
+  utterance.rate = 0.85;
+  utterance.volume = 0.7;
+  window.speechSynthesis.speak(utterance);
+  return true;
+}
+
+const breathingPhases = [
+  { name: 'Inhale deeply', voiceCue: 'Inhale', tip: 'Fill your chest and abdomen comfortably', scale: 'scale-125 bg-brand-500/30' },
+  { name: 'Hold gently', voiceCue: 'Hold', tip: 'Keep the air resting comfortably inside', scale: 'scale-125 bg-purple-500/30' },
+  { name: 'Exhale slowly', voiceCue: 'Exhale', tip: 'Release tension gently through your mouth', scale: 'scale-90 bg-emerald-500/20' },
+  { name: 'Hold calm', voiceCue: 'Rest', tip: 'Relax before the next breath', scale: 'scale-90 bg-blue-500/20' },
+];
+
 export default function CalmZonePage() {
   // Box Breathing State (Inhale 4s -> Hold 4s -> Exhale 4s -> Hold 4s)
   const [breathingActive, setBreathingActive] = useState(false);
   const [phaseIndex, setPhaseIndex] = useState(0); // 0: Inhale, 1: Hold, 2: Exhale, 3: Hold
   const [secondsLeft, setSecondsLeft] = useState(4);
   const [completedCycles, setCompletedCycles] = useState(0);
-
-  const phases = [
-    { name: 'Inhale deeply', tip: 'Fill your chest and abdomen with fresh air', scale: 'scale-125 bg-brand-500/30' },
-    { name: 'Hold gently', tip: 'Keep the air resting comfortably inside', scale: 'scale-125 bg-purple-500/30' },
-    { name: 'Exhale slowly', tip: 'Release all tension through your mouth', scale: 'scale-90 bg-emerald-500/20' },
-    { name: 'Hold calm', tip: 'Feel the peaceful stillness within', scale: 'scale-90 bg-blue-500/20' },
-  ];
+  const [soundCuesEnabled, setSoundCuesEnabled] = useState(true);
+  const [voiceCuesEnabled, setVoiceCuesEnabled] = useState(true);
+  const [audioNotice, setAudioNotice] = useState('');
+  const audioContextRef = useRef(null);
 
   useEffect(() => {
     let timer = null;
@@ -43,11 +85,52 @@ export default function CalmZonePage() {
     return () => clearInterval(timer);
   }, [breathingActive]);
 
+  useEffect(() => {
+    if (!breathingActive) return;
+    if (soundCuesEnabled) playPhaseTone(audioContextRef.current, phaseIndex);
+    if (voiceCuesEnabled && !speakPhase(breathingPhases[phaseIndex].voiceCue)) {
+      setAudioNotice((current) => current || 'Spoken cues are not supported in this browser.');
+    }
+  }, [breathingActive, phaseIndex, soundCuesEnabled, voiceCuesEnabled]);
+
+  useEffect(() => () => {
+    window.speechSynthesis?.cancel();
+    if (audioContextRef.current) audioContextRef.current.close();
+  }, []);
+
+  const startBreathing = async () => {
+    const notices = [];
+    if (soundCuesEnabled) {
+      const AudioContext = window.AudioContext || window.webkitAudioContext;
+      if (!AudioContext) {
+        notices.push('Tone cues are not supported in this browser.');
+      } else {
+        try {
+          if (!audioContextRef.current) audioContextRef.current = new AudioContext();
+          if (audioContextRef.current.state === 'suspended') await audioContextRef.current.resume();
+        } catch {
+          notices.push('Tone cues could not start; visual guidance is still available.');
+        }
+      }
+    }
+    if (voiceCuesEnabled && (!window.speechSynthesis || !window.SpeechSynthesisUtterance)) {
+      notices.push('Spoken cues are not supported in this browser.');
+    }
+    setAudioNotice(notices.join(' '));
+    setBreathingActive(true);
+  };
+
+  const pauseBreathing = () => {
+    setBreathingActive(false);
+    window.speechSynthesis?.cancel();
+  };
+
   const resetBreathing = () => {
     setBreathingActive(false);
     setPhaseIndex(0);
     setSecondsLeft(4);
     setCompletedCycles(0);
+    window.speechSynthesis?.cancel();
   };
 
   // 5-4-3-2-1 Sensory Grounding Steps
@@ -108,23 +191,23 @@ export default function CalmZonePage() {
             {/* Outer ambient glow */}
             <div
               className={`absolute inset-0 rounded-full blur-2xl transition-all duration-1000 ${
-                breathingActive ? phases[phaseIndex].scale : 'scale-100 bg-brand-500/10'
+                breathingActive ? breathingPhases[phaseIndex].scale : 'scale-100 bg-brand-500/10'
               }`}
             />
             {/* Animated Ring */}
             <div
               className={`w-52 h-52 rounded-full border-4 border-brand-500/40 flex flex-col items-center justify-center transition-all duration-1000 transform ${
-                breathingActive ? phases[phaseIndex].scale : 'scale-100'
+                breathingActive ? breathingPhases[phaseIndex].scale : 'scale-100'
               }`}
             >
               <span className="text-4xl font-black gradient-text mb-1">
                 {breathingActive ? secondsLeft : '4s'}
               </span>
               <span className="text-sm font-bold text-[var(--color-text)]">
-                {breathingActive ? phases[phaseIndex].name : 'Ready'}
+                {breathingActive ? breathingPhases[phaseIndex].name : 'Ready'}
               </span>
               <span className="text-[11px] text-[var(--color-text-secondary)] px-4 mt-1">
-                {breathingActive ? phases[phaseIndex].tip : 'Press Start to begin cycle'}
+                {breathingActive ? breathingPhases[phaseIndex].tip : 'Press Start to begin cycle'}
               </span>
             </div>
           </div>
@@ -132,7 +215,7 @@ export default function CalmZonePage() {
           {/* Controls */}
           <div className="flex items-center gap-3">
             <Button
-              onClick={() => setBreathingActive(!breathingActive)}
+              onClick={breathingActive ? pauseBreathing : startBreathing}
               className="flex items-center gap-2 px-6 py-2.5"
             >
               {breathingActive ? (
@@ -149,6 +232,38 @@ export default function CalmZonePage() {
               <RotateCcw size={16} /> Reset
             </Button>
           </div>
+
+          <div className="mt-5 flex flex-wrap justify-center gap-x-5 gap-y-2 text-xs text-[var(--color-text-secondary)]">
+            <label className="flex items-center gap-2">
+              <input
+                type="checkbox"
+                checked={soundCuesEnabled}
+                disabled={breathingActive}
+                onChange={(event) => setSoundCuesEnabled(event.target.checked)}
+                className="h-4 w-4 accent-brand-600"
+              />
+              Gentle phase tones
+            </label>
+            <label className="flex items-center gap-2">
+              <input
+                type="checkbox"
+                checked={voiceCuesEnabled}
+                disabled={breathingActive}
+                onChange={(event) => setVoiceCuesEnabled(event.target.checked)}
+                className="h-4 w-4 accent-brand-600"
+              />
+              Spoken phase names
+            </label>
+          </div>
+          <p className="mt-3 max-w-md text-xs text-[var(--color-text-secondary)]">
+            Each 4-second phase has its own tone; spoken cues say “inhale,” “hold,” “exhale,” and “rest” so you can keep your eyes closed.
+            Breathe comfortably and pause if any hold feels uncomfortable.
+          </p>
+          {audioNotice && (
+            <p role="status" className="mt-2 text-xs text-amber-600 dark:text-amber-400">
+              {audioNotice}
+            </p>
+          )}
 
           {completedCycles > 0 && (
             <p className="text-xs text-brand-600 dark:text-brand-400 mt-4 font-semibold">
